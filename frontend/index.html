@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sentinel AI — Smart Camera</title>
+<style>
+  :root {
+    --bg: #0b0f14;
+    --panel: #121820;
+    --panel-2: #1a222d;
+    --border: #232c38;
+    --text: #e6edf3;
+    --text-dim: #8b98a5;
+    --accent: #3ea6ff;
+    --accent-2: #5ee6a0;
+    --danger: #ff5d5d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text);
+  }
+  #app { max-width: 1100px; margin: 0 auto; padding: 24px 16px 80px; }
+  h1 { font-size: 20px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-2); }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px; margin-bottom: 16px;
+  }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  input, button, select {
+    font-family: inherit; font-size: 14px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--panel-2); color: var(--text); padding: 10px 12px;
+  }
+  input { flex: 1; min-width: 160px; }
+  button {
+    background: var(--accent); color: #04121f; font-weight: 600; cursor: pointer; border: none;
+  }
+  button.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+  button.danger { background: var(--danger); color: #22080a; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .muted { color: var(--text-dim); font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .event-card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; cursor: pointer; }
+  .event-card img, .event-card .ph { width: 100%; height: 130px; object-fit: cover; display: block; background: #0d1319; }
+  .event-meta { padding: 8px 10px; font-size: 12px; }
+  .event-meta b { text-transform: capitalize; }
+  #live-view { width: 100%; border-radius: 10px; background: #000; max-height: 420px; object-fit: contain; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #1f2a36; font-size: 11px; color: var(--accent); margin-left: 6px; }
+  .alert-item { padding: 10px; border-left: 3px solid var(--danger); background: #1a1216; border-radius: 6px; margin-bottom: 8px; font-size: 13px; }
+  .hidden { display: none !important; }
+  a { color: var(--accent); }
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 50;
+  }
+  .modal { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; max-width: 520px; width: 90%; }
+  video.clip { width: 100%; border-radius: 8px; }
+  .rule-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; background: var(--panel-2); border-radius: 8px; margin-bottom: 6px; font-size: 13px; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Login / setup screen -->
+  <div id="auth-screen" class="card" style="max-width:420px; margin: 80px auto;">
+    <h1><span class="dot"></span> Sentinel AI</h1>
+    <p class="muted" id="auth-msg">Set an owner password to secure your camera system.</p>
+    <div class="row" style="margin-top:12px;">
+      <input id="auth-password" type="password" placeholder="Password (min 8 chars)">
+    </div>
+    <div class="row" style="margin-top:10px;">
+      <button id="auth-submit" style="width:100%;">Continue</button>
+    </div>
+    <p class="muted" id="auth-error" style="color: var(--danger);"></p>
+  </div>
+
+  <!-- Main app -->
+  <div id="main-screen" class="hidden">
+    <div class="row" style="justify-content: space-between; margin-bottom: 18px;">
+      <h1><span class="dot"></span> Sentinel AI <span class="tag" id="status-tag">checking…</span></h1>
+      <button class="secondary" id="logout-btn">Log out</button>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content: space-between;">
+        <b>Live view</b>
+        <div class="row">
+          <input id="camera-source" placeholder="0 = webcam, or RTSP URL, or video file path" style="min-width:280px;">
+          <button id="camera-start">Start (RTSP/file/index)</button>
+          <button class="secondary" id="browser-camera-start">Use my camera (browser)</button>
+          <button class="secondary" id="camera-stop">Stop</button>
+        </div>
+      </div>
+      <p class="muted" style="margin-top:6px;">"Use my camera" captures from this device's own webcam and sends it to the AI — use this if the backend is running somewhere with no physical camera attached (like a cloud Codespace).</p>
+      <div style="margin-top:12px;">
+        <img id="live-view" alt="Live camera feed will appear here once started">
+        <video id="browser-cam-video" autoplay playsinline muted class="hidden" style="width:100%; border-radius:10px;"></video>
+        <canvas id="browser-cam-canvas" class="hidden"></canvas>
+      </div>
+    </div>
+
+    <div class="card">
+      <b>Ask the AI</b>
+      <p class="muted">Search footage or set an alert rule in plain English.</p>
+      <div class="row" style="margin-top:8px;">
+        <input id="prompt-input" placeholder='e.g. "show me anyone near the driveway after 10pm" or "alert me if a person lingers at the front door"'>
+        <button id="search-btn">Search</button>
+        <button class="secondary" id="alert-btn">Set as alert rule</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <b>Active alert rules</b>
+      <div id="rules-list" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="card">
+      <b>Recent alerts</b>
+      <div id="alerts-list" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content: space-between;">
+        <b>Event feed</b>
+        <button class="secondary" id="refresh-events">Refresh</button>
+      </div>
+      <div class="grid" id="events-grid" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <!-- Playback modal -->
+  <div id="modal" class="modal-bg hidden">
+    <div class="modal">
+      <div class="row" style="justify-content: space-between;">
+        <b id="modal-title">Event</b>
+        <button class="secondary" id="modal-close">Close</button>
+      </div>
+      <video id="modal-video" class="clip" controls style="margin-top:10px;"></video>
+      <p class="muted" id="modal-caption"></p>
+    </div>
+  </div>
+
+</div>
+<script src="app.js"></script>
+</body>
+</html>
