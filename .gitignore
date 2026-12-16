@@ -1,0 +1,47 @@
+# Secrets and local config — never commit these
+backend/.env
+backend/*.json
+!backend/requirements.txt
+frontend/firebase-config.json.local
+
+# Runtime data (includes the owner password hash + JWT signing secret — never commit these)
+backend/data/*.db
+backend/data/*.json
+backend/data/.jwt_secret
+backend/data/clips/*
+backend/data/thumbnails/*
+!backend/data/clips/.gitkeep
+!backend/data/thumbnails/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# OS
+.DS_Store
+EOFcat > sentinel-ai-cctv/.gitignore << 'EOF'
+# Secrets and local config — never commit these
+backend/.env
+backend/*.json
+!backend/requirements.txt
+frontend/firebase-config.json.local
+
+# Runtime data (includes the owner password hash + JWT signing secret — never commit these)
+backend/data/*.db
+backend/data/*.json
+backend/data/.jwt_secret
+backend/data/clips/*
+backend/data/thumbnails/*
+!backend/data/clips/.gitkeep
+!backend/data/thumbnails/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# OS
+.DS_Store

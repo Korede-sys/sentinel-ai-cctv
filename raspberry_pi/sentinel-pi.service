@@ -1,0 +1,21 @@
+[Unit]
+Description=Sentinel AI - Raspberry Pi camera push client
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Edit these two before installing (or better: put them in /etc/sentinel-pi.env
+# and uncomment EnvironmentFile below instead of hardcoding secrets here).
+Environment=SENTINEL_BACKEND_URL=https://your-backend-url-here
+Environment=SENTINEL_OWNER_PASSWORD=change-me
+Environment=SENTINEL_CAMERA_SOURCE=picamera2
+# EnvironmentFile=/etc/sentinel-pi.env
+
+ExecStart=/usr/bin/python3 /home/pi/sentinel-ai-cctv/raspberry_pi/pi_push_client.py
+WorkingDirectory=/home/pi/sentinel-ai-cctv/raspberry_pi
+Restart=always
+RestartSec=5
+User=pi
+
+[Install]
+WantedBy=multi-user.target

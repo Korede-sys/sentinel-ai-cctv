@@ -3,145 +3,381 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Sentinel AI — Smart Camera</title>
+<title>Sentinel AI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
+  /* ---------- Design tokens: "night watch" control-room theme ----------
+     Grounded in real CCTV/monitor-room vocabulary: a cool, deep palette for
+     calm round-the-clock viewing, monospace readouts for timestamps/IDs
+     (the way camera on-screen displays actually render them), teal = system
+     normal, amber = recording/live, coral = reserved strictly for alerts. */
   :root {
-    --bg: #0b0f14;
-    --panel: #121820;
-    --panel-2: #1a222d;
-    --border: #232c38;
-    --text: #e6edf3;
-    --text-dim: #8b98a5;
-    --accent: #3ea6ff;
-    --accent-2: #5ee6a0;
-    --danger: #ff5d5d;
+    --bg: #0a0e14;
+    --bg-raised: #0d131b;
+    --panel: #121a24;
+    --panel-2: #182330;
+    --line: #202c3a;
+    --text: #e7edf3;
+    --text-dim: #8392a3;
+    --text-faint: #566678;
+    --signal: #49d3c4;
+    --signal-dim: #1f4d47;
+    --alert: #ff6a57;
+    --alert-dim: #4a241e;
+    --rec: #f2b134;
+    --radius: 6px;
+    --sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   }
   * { box-sizing: border-box; }
+  html, body { height: 100%; }
   body {
-    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: var(--bg); color: var(--text);
+    margin: 0; font-family: var(--sans); font-size: 14.5px;
+    background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased;
   }
-  #app { max-width: 1100px; margin: 0 auto; padding: 24px 16px 80px; }
-  h1 { font-size: 20px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-2); }
-  .card {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
-    padding: 18px; margin-bottom: 16px;
-  }
+  h1, h2, h3 { font-weight: 600; margin: 0; }
+  a { color: var(--signal); }
+  .hidden { display: none !important; }
+  .muted { color: var(--text-dim); font-size: 13px; }
+  .mono { font-family: var(--mono); }
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
   input, button, select {
-    font-family: inherit; font-size: 14px; border-radius: 8px; border: 1px solid var(--border);
-    background: var(--panel-2); color: var(--text); padding: 10px 12px;
+    font-family: inherit; font-size: 14px; border-radius: var(--radius); border: 1px solid var(--line);
+    background: var(--panel-2); color: var(--text); padding: 9px 12px;
   }
   input { flex: 1; min-width: 160px; }
+  input:focus, button:focus-visible, select:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
   button {
-    background: var(--accent); color: #04121f; font-weight: 600; cursor: pointer; border: none;
+    background: var(--signal); color: #022320; font-weight: 600; cursor: pointer; border: none;
   }
-  button.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
-  button.danger { background: var(--danger); color: #22080a; }
-  button:disabled { opacity: 0.5; cursor: not-allowed; }
-  .muted { color: var(--text-dim); font-size: 13px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
-  .event-card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; cursor: pointer; }
-  .event-card img, .event-card .ph { width: 100%; height: 130px; object-fit: cover; display: block; background: #0d1319; }
+  button.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); }
+  button.danger { background: var(--alert); color: #2a0b06; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.icon-btn { background: transparent; border: 1px solid var(--line); color: var(--text-dim); padding: 8px 10px; }
+  button.icon-btn:hover { color: var(--text); border-color: var(--text-faint); }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 18px; margin-bottom: 14px;
+  }
+  .card > .row:first-child { justify-content: space-between; margin-bottom: 2px; }
+  .card b, .card h3 { font-size: 14px; letter-spacing: 0.01em; }
+
+  .tag {
+    display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px;
+    background: var(--panel-2); font-size: 11px; font-family: var(--mono); color: var(--text-dim);
+  }
+  .tag.live { color: var(--signal); background: var(--signal-dim); }
+
+  /* ---------- Auth screen ---------- */
+  #auth-screen {
+    max-width: 380px; margin: 14vh auto 0; padding: 28px; display: flex; flex-direction: column; gap: 4px;
+  }
+  #auth-screen .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+  #auth-screen .brand svg { flex: none; }
+  #auth-screen h1 { font-size: 19px; }
+  #auth-error { color: var(--alert); min-height: 1em; }
+
+  /* ---------- App shell: sidebar (desktop) / bottom nav (mobile) ---------- */
+  #app-shell { display: flex; min-height: 100vh; }
+  #sidebar {
+    flex: none; width: 212px; background: var(--bg-raised); border-right: 1px solid var(--line);
+    display: flex; flex-direction: column; padding: 18px 12px; gap: 18px;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; padding: 0 6px; }
+  .brand .wordmark { font-weight: 700; font-size: 15px; letter-spacing: 0.01em; }
+  .brand .wordmark .sub { display: block; font-weight: 400; font-size: 10.5px; color: var(--text-faint); font-family: var(--mono); letter-spacing: 0.04em; }
+
+  #main-nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+  #main-nav button {
+    background: transparent; border: none; color: var(--text-dim); font-weight: 500;
+    display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: var(--radius);
+    justify-content: flex-start; width: 100%; text-align: left;
+  }
+  #main-nav button svg { flex: none; opacity: 0.85; }
+  #main-nav button:hover { background: var(--panel-2); color: var(--text); }
+  #main-nav button.active { background: var(--panel-2); color: var(--text); }
+  #main-nav button.active svg { color: var(--signal); opacity: 1; }
+  #main-nav .nav-badge {
+    margin-left: auto; font-family: var(--mono); font-size: 10.5px; background: var(--alert-dim); color: var(--alert);
+    padding: 1px 6px; border-radius: 999px; min-width: 16px; text-align: center;
+  }
+
+  #sidebar-foot { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 12px; }
+  #sidebar-foot button { justify-content: flex-start; width: 100%; }
+
+  #main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  #topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px 22px; border-bottom: 1px solid var(--line); background: var(--bg);
+    position: sticky; top: 0; z-index: 10;
+  }
+  #topbar h2 { font-size: 16px; }
+  #topbar .clock { font-family: var(--mono); font-size: 13px; color: var(--text-dim); }
+  #content { padding: 20px 22px 90px; flex: 1; }
+  .view { max-width: 1040px; }
+
+  /* ---------- Live monitor: corner reticles + OSD overlay, like a real
+     camera viewfinder — this is the page's one deliberately bold element. */
+  #live-view-wrap {
+    position: relative; width: 100%; background: #000; aspect-ratio: 16/9; overflow: hidden;
+    border: 1px solid var(--line);
+  }
+  #live-view, #browser-cam-video {
+    width: 100%; height: 100%; object-fit: contain; display: block; background: #000; color: transparent;
+  }
+  #live-view:not([src]) { opacity: 0; }
+  .reticle { position: absolute; width: 22px; height: 22px; border: 2px solid rgba(231,237,243,0.35); pointer-events: none; }
+  .reticle.tl { top: 10px; left: 10px; border-right: none; border-bottom: none; }
+  .reticle.tr { top: 10px; right: 10px; border-left: none; border-bottom: none; }
+  .reticle.bl { bottom: 10px; left: 10px; border-right: none; border-top: none; }
+  .reticle.br { bottom: 10px; right: 10px; border-left: none; border-top: none; }
+  .osd {
+    position: absolute; top: 10px; left: 38px; right: 38px; display: flex; justify-content: space-between;
+    font-family: var(--mono); font-size: 12px; color: #d9e2e8; text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+    pointer-events: none;
+  }
+  .osd .rec-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--rec); display: inline-block; margin-right: 6px; animation: rec-pulse 2s infinite; }
+  .osd.offline .rec-dot { background: var(--text-faint); animation: none; }
+  @keyframes rec-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+  #zone-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; cursor: crosshair; }
+
+  /* ---------- Lists / data ---------- */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+  .event-card { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; cursor: pointer; transition: border-color 0.12s; }
+  .event-card:hover { border-color: var(--text-faint); }
+  .event-card img, .event-card .ph { width: 100%; height: 124px; object-fit: cover; display: block; background: #0d1319; }
   .event-meta { padding: 8px 10px; font-size: 12px; }
-  .event-meta b { text-transform: capitalize; }
-  #live-view { width: 100%; border-radius: 10px; background: #000; max-height: 420px; object-fit: contain; }
-  .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #1f2a36; font-size: 11px; color: var(--accent); margin-left: 6px; }
-  .alert-item { padding: 10px; border-left: 3px solid var(--danger); background: #1a1216; border-radius: 6px; margin-bottom: 8px; font-size: 13px; }
-  .hidden { display: none !important; }
-  a { color: var(--accent); }
-  .modal-bg {
-    position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 50;
+  .event-meta b { text-transform: capitalize; font-weight: 600; }
+  .event-meta .ts { font-family: var(--mono); color: var(--text-dim); font-size: 11px; }
+
+  .list-row, .rule-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 11px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 6px; font-size: 13px; }
+  .list-row .swatch { width: 9px; height: 9px; border-radius: 2px; flex: none; }
+
+  .alert-item { padding: 10px 11px; border-left: 2px solid var(--alert); background: var(--alert-dim); border-radius: 0 var(--radius) var(--radius) 0; margin-bottom: 7px; font-size: 13px; }
+  .alert-item .ts { font-family: var(--mono); color: var(--text-dim); font-size: 11px; display: block; margin-top: 2px; }
+
+  /* ---------- Modal ---------- */
+  .modal-bg { position: fixed; inset: 0; background: rgba(5,8,12,0.78); display: flex; align-items: center; justify-content: center; z-index: 50; }
+  .modal { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; max-width: 520px; width: 90%; }
+  video.clip { width: 100%; border-radius: 4px; background: #000; }
+
+  /* ---------- Mobile: bottom tab bar, "camera app" feel ---------- */
+  @media (max-width: 860px) {
+    #sidebar { display: none; }
+    #app-shell { flex-direction: column; }
+    #content { padding: 14px 14px 86px; }
+    #bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: var(--bg-raised);
+      border-top: 1px solid var(--line); z-index: 20; padding: 4px 4px env(safe-area-inset-bottom);
+    }
+    #bottom-nav button {
+      flex: 1; background: transparent; border: none; color: var(--text-dim); flex-direction: column;
+      gap: 2px; font-size: 10.5px; padding: 7px 4px; border-radius: var(--radius);
+    }
+    #bottom-nav button.active { color: var(--signal); }
+    #bottom-nav .nav-badge { position: absolute; top: 2px; right: calc(50% - 20px); }
+    #topbar .clock { display: none; }
   }
-  .modal { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; max-width: 520px; width: 90%; }
-  video.clip { width: 100%; border-radius: 8px; }
-  .rule-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; background: var(--panel-2); border-radius: 8px; margin-bottom: 6px; font-size: 13px; }
+  @media (min-width: 861px) {
+    #bottom-nav { display: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .osd .rec-dot { animation: none; }
+  }
 </style>
 </head>
 <body>
-<div id="app">
 
-  <!-- Login / setup screen -->
-  <div id="auth-screen" class="card" style="max-width:420px; margin: 80px auto;">
-    <h1><span class="dot"></span> Sentinel AI</h1>
-    <p class="muted" id="auth-msg">Set an owner password to secure your camera system.</p>
-    <div class="row" style="margin-top:12px;">
-      <input id="auth-password" type="password" placeholder="Password (min 8 chars)">
-    </div>
-    <div class="row" style="margin-top:10px;">
-      <button id="auth-submit" style="width:100%;">Continue</button>
-    </div>
-    <p class="muted" id="auth-error" style="color: var(--danger);"></p>
+<!-- Login / setup screen -->
+<div id="auth-screen" class="card">
+  <div class="brand">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><rect x="2" y="6" width="15" height="12" rx="2" stroke="#49d3c4" stroke-width="1.6"/><path d="M17 10.5L22 7.5V16.5L17 13.5" stroke="#49d3c4" stroke-width="1.6" stroke-linejoin="round"/><circle cx="9.5" cy="12" r="3" stroke="#49d3c4" stroke-width="1.4"/></svg>
+    <h1>Sentinel AI</h1>
   </div>
-
-  <!-- Main app -->
-  <div id="main-screen" class="hidden">
-    <div class="row" style="justify-content: space-between; margin-bottom: 18px;">
-      <h1><span class="dot"></span> Sentinel AI <span class="tag" id="status-tag">checking…</span></h1>
-      <button class="secondary" id="logout-btn">Log out</button>
-    </div>
-
-    <div class="card">
-      <div class="row" style="justify-content: space-between;">
-        <b>Live view</b>
-        <div class="row">
-          <input id="camera-source" placeholder="0 = webcam, or RTSP URL, or video file path" style="min-width:280px;">
-          <button id="camera-start">Start (RTSP/file/index)</button>
-          <button class="secondary" id="browser-camera-start">Use my camera (browser)</button>
-          <button class="secondary" id="camera-stop">Stop</button>
-        </div>
-      </div>
-      <p class="muted" style="margin-top:6px;">"Use my camera" captures from this device's own webcam and sends it to the AI — use this if the backend is running somewhere with no physical camera attached (like a cloud Codespace).</p>
-      <div style="margin-top:12px;">
-        <img id="live-view" alt="Live camera feed will appear here once started">
-        <video id="browser-cam-video" autoplay playsinline muted class="hidden" style="width:100%; border-radius:10px;"></video>
-        <canvas id="browser-cam-canvas" class="hidden"></canvas>
-      </div>
-    </div>
-
-    <div class="card">
-      <b>Ask the AI</b>
-      <p class="muted">Search footage or set an alert rule in plain English.</p>
-      <div class="row" style="margin-top:8px;">
-        <input id="prompt-input" placeholder='e.g. "show me anyone near the driveway after 10pm" or "alert me if a person lingers at the front door"'>
-        <button id="search-btn">Search</button>
-        <button class="secondary" id="alert-btn">Set as alert rule</button>
-      </div>
-    </div>
-
-    <div class="card">
-      <b>Active alert rules</b>
-      <div id="rules-list" style="margin-top:10px;"></div>
-    </div>
-
-    <div class="card">
-      <b>Recent alerts</b>
-      <div id="alerts-list" style="margin-top:10px;"></div>
-    </div>
-
-    <div class="card">
-      <div class="row" style="justify-content: space-between;">
-        <b>Event feed</b>
-        <button class="secondary" id="refresh-events">Refresh</button>
-      </div>
-      <div class="grid" id="events-grid" style="margin-top:12px;"></div>
-    </div>
+  <p class="muted" id="auth-msg">Set an owner password to secure your camera system.</p>
+  <div class="row" style="margin-top:10px;">
+    <input id="auth-password" type="password" placeholder="Password (min 8 characters)">
   </div>
-
-  <!-- Playback modal -->
-  <div id="modal" class="modal-bg hidden">
-    <div class="modal">
-      <div class="row" style="justify-content: space-between;">
-        <b id="modal-title">Event</b>
-        <button class="secondary" id="modal-close">Close</button>
-      </div>
-      <video id="modal-video" class="clip" controls style="margin-top:10px;"></video>
-      <p class="muted" id="modal-caption"></p>
-    </div>
+  <div class="row" style="margin-top:8px;">
+    <button id="auth-submit" style="width:100%;">Continue</button>
   </div>
-
+  <p class="muted" id="auth-error"></p>
 </div>
+
+<!-- Main app -->
+<div id="app-shell" class="hidden">
+  <aside id="sidebar">
+    <div class="brand">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="2" y="6" width="15" height="12" rx="2" stroke="#49d3c4" stroke-width="1.6"/><path d="M17 10.5L22 7.5V16.5L17 13.5" stroke="#49d3c4" stroke-width="1.6" stroke-linejoin="round"/><circle cx="9.5" cy="12" r="3" stroke="#49d3c4" stroke-width="1.4"/></svg>
+      <span class="wordmark">Sentinel AI<span class="sub" id="status-tag">checking…</span></span>
+    </div>
+    <nav id="main-nav">
+      <button data-view="live" class="active">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="6" width="15" height="12" rx="2"/><path d="M17 10.5L22 7.5V16.5L17 13.5" stroke-linejoin="round"/></svg>
+        Live
+      </button>
+      <button data-view="events">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        Events
+      </button>
+      <button data-view="cameras">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="13" r="4"/><path d="M4 8h2l1.5-2h9L18 8h2a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/></svg>
+        Cameras
+      </button>
+      <button data-view="rules">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 2a6 6 0 00-6 6v3.5L4 16h16l-2-4.5V8a6 6 0 00-6-6z"/><path d="M9.5 19a2.5 2.5 0 005 0"/></svg>
+        Alerts
+        <span class="nav-badge hidden" id="nav-alert-badge">0</span>
+      </button>
+    </nav>
+    <div id="sidebar-foot">
+      <button class="icon-btn hidden" id="enable-push-btn">Enable phone alerts</button>
+      <button class="icon-btn" id="logout-btn">Log out</button>
+    </div>
+  </aside>
+
+  <div id="main-col">
+    <header id="topbar">
+      <h2 id="view-title">Live</h2>
+      <span class="clock mono" id="topbar-clock">--:--:--</span>
+    </header>
+
+    <main id="content">
+
+      <!-- Live -->
+      <section id="view-live" class="view">
+        <div class="card">
+          <div class="row">
+            <select id="camera-select" style="min-width:190px;"></select>
+            <div class="row" style="flex:1; justify-content:flex-end;">
+              <input id="camera-source" placeholder="0 / RTSP URL / video file" style="max-width:220px;">
+              <button id="camera-start">Start</button>
+              <button class="secondary" id="browser-camera-start">Use this device's camera</button>
+              <button class="secondary" id="camera-stop">Stop</button>
+            </div>
+          </div>
+
+          <div id="live-view-wrap" style="margin-top:12px;">
+            <img id="live-view" alt="Live camera feed will appear here once started">
+            <video id="browser-cam-video" autoplay playsinline muted class="hidden"></video>
+            <canvas id="browser-cam-canvas" class="hidden"></canvas>
+            <canvas id="zone-overlay"></canvas>
+            <div class="reticle tl"></div><div class="reticle tr"></div>
+            <div class="reticle bl"></div><div class="reticle br"></div>
+            <div class="osd offline" id="live-osd">
+              <span><span class="rec-dot"></span><span id="osd-camera-name">no signal</span></span>
+              <span id="osd-clock">--:--:--</span>
+            </div>
+          </div>
+
+          <div class="row" style="justify-content: space-between; margin-top:10px;">
+            <button class="secondary" id="draw-zone-btn">Draw a zone</button>
+            <span class="muted" id="zone-draw-hint">Click-drag on the live view to mark an area, then name it.</span>
+          </div>
+          <div id="zones-list" style="margin-top:8px;"></div>
+        </div>
+
+        <div class="card">
+          <b>Ask the AI</b>
+          <p class="muted" style="margin-top:4px;">Search footage on this camera, or set an alert rule — plain English.</p>
+          <div class="row" style="margin-top:8px;">
+            <input id="prompt-input" placeholder='e.g. "anyone near the driveway after 10pm" or "alert if someone lingers at the front door"'>
+            <button id="search-btn">Search</button>
+            <button class="secondary" id="alert-btn">Set as alert rule</button>
+          </div>
+          <label class="muted" style="display:flex; align-items:center; gap:6px; margin-top:8px;">
+            <input type="checkbox" id="rule-all-cameras" style="flex:none; width:auto;"> Apply this rule to all cameras
+          </label>
+        </div>
+      </section>
+
+      <!-- Events -->
+      <section id="view-events" class="view hidden">
+        <div class="card">
+          <div class="row">
+            <b>Event feed</b>
+            <button class="secondary" id="refresh-events" style="margin-left:auto;">Refresh</button>
+          </div>
+          <div class="grid" id="events-grid" style="margin-top:12px;"></div>
+        </div>
+      </section>
+
+      <!-- Cameras -->
+      <section id="view-cameras" class="view hidden">
+        <div class="card">
+          <div class="row">
+            <b>Your cameras</b>
+            <div class="row" style="margin-left:auto;">
+              <input id="new-camera-name" placeholder="New camera name, e.g. Front door" style="min-width:190px;">
+              <button class="secondary" id="add-camera-btn">+ Add camera</button>
+            </div>
+          </div>
+          <div id="camera-list" style="margin-top:10px;"></div>
+        </div>
+        <div class="card">
+          <b>Selected camera</b>
+          <p class="muted" style="margin-top:4px;">Delete the camera currently selected on the Live tab. Its past events are kept.</p>
+          <div class="row" style="margin-top:8px;">
+            <button class="danger" id="delete-camera-btn">Delete camera</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Rules & alerts -->
+      <section id="view-rules" class="view hidden">
+        <div class="card">
+          <b>Active alert rules</b>
+          <div id="rules-list" style="margin-top:10px;"></div>
+        </div>
+        <div class="card">
+          <b>Recent alerts</b>
+          <div id="alerts-list" style="margin-top:10px;"></div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <nav id="bottom-nav">
+    <button data-view="live" class="active">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="6" width="15" height="12" rx="2"/><path d="M17 10.5L22 7.5V16.5L17 13.5" stroke-linejoin="round"/></svg>
+      Live
+    </button>
+    <button data-view="events">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      Events
+    </button>
+    <button data-view="rules" style="position:relative;">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 2a6 6 0 00-6 6v3.5L4 16h16l-2-4.5V8a6 6 0 00-6-6z"/><path d="M9.5 19a2.5 2.5 0 005 0"/></svg>
+      Alerts
+      <span class="nav-badge hidden" id="nav-alert-badge-mobile">0</span>
+    </button>
+    <button data-view="cameras">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="13" r="4"/><path d="M4 8h2l1.5-2h9L18 8h2a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/></svg>
+      More
+    </button>
+  </nav>
+</div>
+
+<!-- Playback modal -->
+<div id="modal" class="modal-bg hidden">
+  <div class="modal">
+    <div class="row" style="justify-content: space-between;">
+      <b id="modal-title">Event</b>
+      <button class="secondary" id="modal-close">Close</button>
+    </div>
+    <video id="modal-video" class="clip" controls style="margin-top:10px;"></video>
+    <p class="muted" id="modal-caption"></p>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

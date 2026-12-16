@@ -3,15 +3,22 @@ Detection engine: runs YOLO object detection on incoming frames, tracks each
 object with simple IoU matching across frames, and when an object's presence
 ends, writes a structured event (+ thumbnail + short clip) to the database.
 
+Multi-camera: each camera gets its own engine instance (its own tracks, its
+own video source/frame feed), but all engines share ONE loaded YOLO model
+(see get_shared_model) — loading a separate model per camera would multiply
+memory use for no benefit, which matters a lot on a small/cheap server.
+Inference calls are serialized with a lock since the underlying model isn't
+guaranteed thread-safe for concurrent calls.
+
 Two ways frames get in:
   - DetectionEngine (pull mode): the backend itself opens a video source
     (webcam index, RTSP URL, or video file) via OpenCV and reads frames in a
     background thread. Good when the backend runs on the same machine/network
     as the camera (a Raspberry Pi, a local PC with a webcam, a real IP camera).
-  - BrowserDetectionEngine (push mode): the browser captures the user's own
-    camera (getUserMedia) and POSTs frames to the API. Good when the backend
-    runs somewhere with no physical camera of its own, such as a cloud
-    container or a GitHub Codespace.
+  - BrowserDetectionEngine (push mode): frames arrive one at a time via an API
+    call — from a browser's getUserMedia capture, or a Raspberry Pi push
+    client. Good when the backend has no physical camera of its own (a cloud
+    container, a GitHub Codespace, a cheap VPS).
 
 Both share the same tracking/event logic via BaseDetectionEngine.
 """
@@ -39,6 +46,21 @@ CONFIDENCE_THRESHOLD = 0.45
 TRACK_TIMEOUT_SECONDS = 2.5  # if an object isn't seen for this long, close its track
 IOU_MATCH_THRESHOLD = 0.3
 DETECT_EVERY_N_FRAMES = 2  # run the model every Nth frame for speed (pull mode only)
+
+_shared_model = None
+_model_load_lock = threading.Lock()
+_inference_lock = threading.Lock()
+
+
+def get_shared_model():
+    """One YOLO model instance, shared across every camera's engine."""
+    global _shared_model
+    if _shared_model is None:
+        with _model_load_lock:
+            if _shared_model is None:
+                from ultralytics import YOLO
+                _shared_model = YOLO("yolov8n.pt")
+    return _shared_model
 
 
 def iou(box_a, box_b):
@@ -75,8 +97,9 @@ def zone_for_point(point, frame_w, frame_h, zones):
 
 
 class Track:
-    def __init__(self, track_id, object_class, bbox, frame, zone):
+    def __init__(self, track_id, camera_id, object_class, bbox, frame, zone):
         self.id = track_id
+        self.camera_id = camera_id
         self.object_class = object_class
         self.bbox = bbox
         self.zone = zone
@@ -108,6 +131,7 @@ class Track:
         dwell_seconds = self.last_seen - self.first_seen
         thumb_path = os.path.join(THUMBS_DIR, f"{self.id}.jpg")
         event_id = db.insert_event(
+            camera_id=self.camera_id,
             timestamp=self.first_seen_iso,
             object_class=self.object_class,
             confidence=round(self.best_confidence, 3),
@@ -121,9 +145,10 @@ class Track:
 
 
 class BaseDetectionEngine:
-    """Shared YOLO model + object tracking logic, independent of where frames come from."""
+    """Shared object-tracking logic for one camera, independent of where frames come from."""
 
-    def __init__(self, on_alert=None):
+    def __init__(self, camera_id, on_alert=None):
+        self.camera_id = camera_id
         self.on_alert = on_alert  # callback(event, rule) for rule matches
         self.model = None
         self.tracks = {}
@@ -131,8 +156,7 @@ class BaseDetectionEngine:
         self._frame_lock = threading.Lock()
 
     def _load_model(self):
-        from ultralytics import YOLO
-        self.model = YOLO("yolov8n.pt")
+        self.model = get_shared_model()
 
     def get_latest_frame(self):
         with self._frame_lock:
@@ -143,7 +167,8 @@ class BaseDetectionEngine:
             self.latest_frame = frame
 
     def _detect(self, frame):
-        results = self.model(frame, verbose=False)[0]
+        with _inference_lock:
+            results = self.model(frame, verbose=False)[0]
         detections = []
         for box in results.boxes:
             cls_name = self.model.names[int(box.cls[0])]
@@ -168,7 +193,7 @@ class BaseDetectionEngine:
             else:
                 zone = zone_for_point(bbox_center(bbox), w, h, zones)
                 track_id = f"evt_{uuid.uuid4().hex[:10]}"
-                new_track = Track(track_id, cls_name, bbox, frame, zone)
+                new_track = Track(track_id, self.camera_id, cls_name, bbox, frame, zone)
                 new_track.update(bbox, frame, conf)
                 self.tracks[track_id] = new_track
 
@@ -183,13 +208,13 @@ class BaseDetectionEngine:
         event_id, dwell_seconds = track.close()
         event = db.get_event(event_id)
         if event and self.on_alert:
-            rules = db.list_rules()
+            rules = db.list_rules(camera_id=self.camera_id)
             for rule in rules:
                 if nlquery.rule_matches_event(rule, event, dwell_seconds):
                     self.on_alert(event, rule)
 
     def _process_one_frame(self, frame, run_detection=True):
-        zones = db.list_zones()
+        zones = db.list_zones(camera_id=self.camera_id)
         h, w = frame.shape[:2]
         if run_detection:
             detections = self._detect(frame)
@@ -206,8 +231,8 @@ class BaseDetectionEngine:
 class DetectionEngine(BaseDetectionEngine):
     """Pull mode: the backend opens the video source itself (webcam index, RTSP URL, file)."""
 
-    def __init__(self, source, on_alert=None):
-        super().__init__(on_alert=on_alert)
+    def __init__(self, camera_id, source, on_alert=None):
+        super().__init__(camera_id, on_alert=on_alert)
         self.source = source
         self._stop = threading.Event()
         self._thread = None
@@ -240,10 +265,10 @@ class DetectionEngine(BaseDetectionEngine):
 
 
 class BrowserDetectionEngine(BaseDetectionEngine):
-    """Push mode: frames arrive one at a time from an API call (browser getUserMedia)."""
+    """Push mode: frames arrive one at a time from an API call (browser getUserMedia or a Pi push client)."""
 
-    def __init__(self, on_alert=None):
-        super().__init__(on_alert=on_alert)
+    def __init__(self, camera_id, on_alert=None):
+        super().__init__(camera_id, on_alert=on_alert)
         self._load_model()
         self._stop = threading.Event()
         self._janitor_thread = threading.Thread(target=self._janitor, daemon=True)
@@ -251,7 +276,7 @@ class BrowserDetectionEngine(BaseDetectionEngine):
         self._lock = threading.Lock()
 
     def submit_frame(self, frame):
-        """Call this with a newly captured BGR frame (numpy array) from the browser."""
+        """Call this with a newly captured BGR frame (numpy array)."""
         with self._lock:
             self._process_one_frame(frame, run_detection=True)
 

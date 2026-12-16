@@ -7,3 +7,5 @@ aiosqlite
 passlib[bcrypt]
 python-jose[cryptography]
 anthropic
+firebase-admin
+python-dotenv

@@ -1,0 +1,10 @@
+{
+  "_comment": "Fill this in with your Firebase project's web app config (Firebase console -> Project settings -> General -> Your apps -> Web app -> SDK setup and configuration -> Config) plus the VAPID key (Project settings -> Cloud Messaging -> Web Push certificates -> Generate key pair). Leave apiKey blank to keep push notifications off.",
+  "apiKey": "",
+  "authDomain": "",
+  "projectId": "",
+  "storageBucket": "",
+  "messagingSenderId": "",
+  "appId": "",
+  "vapidKey": ""
+}
