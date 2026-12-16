@@ -376,6 +376,19 @@
   </div>
 </div>
 
+<script>
+  window.CCTV_API_BASE = (function () {
+    var origin = window.location.origin;
+    var codespacesMatch = origin.match(/^(https:\/\/.*-)\d+(\.app\.github\.dev)$/);
+    if (codespacesMatch) {
+      return codespacesMatch[1] + "8000" + codespacesMatch[2];
+    }
+    if (origin.indexOf("localhost") !== -1 || origin.indexOf("127.0.0.1") !== -1) {
+      return "http://localhost:8000";
+    }
+    return origin.replace(/:\d+$/, "") + ":8000";
+  })();
+</script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
 <script src="app.js"></script>
